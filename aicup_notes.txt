@@ -1,0 +1,136 @@
+# Competition Task and Authoritative Sources
+[OFFICIAL COMPETITION INFORMATION]
+AI CUP 2026 Solar Panel Defect Detection and Root Cause Analysis has two tasks: localize normal solar modules and defective modules using polygon predictions, and produce Chinese root-cause explanations for abnormal modules. The leaderboard combines localization and text quality. The actual released evaluation kit and dataset supplement define the operational submission format and labels; when the general competition webpage differs, follow the evaluation kit for scoring and submission.
+
+Official sources: evaluation_kit(1).zip / author-kit_1012/README.md sections 1, 3.3, 4, 8; SolarDefectDataset_supplement(1).zip / README_資料集說明.md. The evaluation kit was released on 2026-10-12. The kit provides detailed scoring instructions, a submission example, and a format-checking script; it does NOT contain the server's actual scoring program. The official leaderboard scoring program remains authoritative.
+
+# Image Dataset, EO IR Pairs and Label Files
+[OFFICIAL DATASET INFORMATION]
+Actual folders are train/EO/image/*.jpg, train/EO/label/*.json, train/IR/image/*.jpg, train/IR/label/*.json, test/EO/image/*.jpg, and test/IR/image/*.jpg. EO means visible-light imagery (called RGB on the general competition webpage), while IR is thermal infrared. Same filenames denote an EO/IR pair acquired at the same time. EO and IR have different image resolutions, perspectives, and fields of view, and are NOT guaranteed pixel-aligned. Each modality uses its own coordinates, and same-named EO and IR images are scored as separate images; do not copy polygon points across modalities.
+
+Training labels use Labelme JSON. Each annotated shape includes label, points, shape_type ("polygon"), and reason. The solar_panel reason is null; abnormal instances have reason descriptions. Test images do not include ground-truth polygons or root-cause answers. Dataset imagery is de-identified: pixels outside annotated boxes have been filled black in both train and test.
+
+Official source: SolarDefectDataset_supplement(1).zip / README_資料集說明.md, sections 目錄結構, 影像配對, 標註格式, 影像說明; evaluation kit README section 4.
+
+# Official Label Names and Allowed Image Modalities
+[OFFICIAL LABEL DEFINITIONS]
+The ONLY accepted lowercase submission labels are solar_panel (normal solar module), hotspot (abnormal thermal hot spot, ground truth appears ONLY in IR), and crack (abnormal crack, ground truth appears ONLY in EO). 'Normal', 'Hot Spot', 'String Offline', 'root_cause', 'polygon' are terms on the generic competition webpage, NOT accepted actual label/field names in the published evaluation kit. 'String Offline' has no accepted submission label. A wrong label can reject the entire JSON.
+
+The evaluator itself does not reject hotspot on EO or crack on IR merely due to modality. However, those image/modality combinations have no corresponding ground truth and thus such predictions cannot earn localization credit and may lower precision.
+
+Official source: evaluation kit README sections 3.1, 3.3, 4 and FAQ Q14, Q18; dataset supplement README section 類別.
+
+# Polygon Annotation Scope and Module Overlap
+[OFFICIAL ANNOTATION CONVENTIONS]
+The ground truth for each solar_panel, hotspot, or crack instance encloses the ENTIRE solar module, NOT just the local crack line or hot-spot pixels. One module is normally assigned ONE label: an abnormal module is labeled hotspot or crack, not also solar_panel. Duplicate predictions of the same module, or sending both solar_panel and abnormal class for a single module, can lower localization score. Different predicted objects and regions can geometrically overlap; there is NO general rule that ALL polygons or masks must be non-overlapping. The specific one-label-per-module convention is distinct from a blanket no-overlap rule.
+
+A polygon covering only the tiny defective region often has insufficient IoU to match the module-level GT for textual scoring. A wrong class cannot match the abnormal GT for root-cause scoring.
+
+Official source: evaluation kit README section 4 and FAQ Q16, Q17; dataset supplement README section 類別.
+
+
+[GENERAL ANNOTATION QUALITY-CHECK GUIDANCE - NOT AN OFFICIAL RULE]
+When students ask whether defect masks or polygon annotations are reliable, visually overlay each Labelme polygon or mask on its corresponding EO or IR image. Review whether the vertices follow the WHOLE module boundary, whether the module class is correct, and whether a supposed hotspot belongs in IR and a crack belongs in EO. Check image-coordinate scaling and annotation consistency. Do NOT demand that every class's masks have zero overlap or treat nonzero pixel-set differences as proof of correct annotations.
+
+# Group Split, Data Leakage, and Validation Design
+[OFFICIAL DATASET INFORMATION]
+The supplemental train_groups.csv has columns frame_id (training-image basename without extension) and group (group ID). Frames with the same group come from one continuous acquisition and are highly similar. To create your own validation set, split BY GROUP: never put frames of the same group into both training and validation, or validation scores may be inflated. Keep paired EO/IR frames consistent with their shared frame/group identifiers. Test-set group information and GT labels are not provided. The anonymous filenames do not encode capture time or source.
+
+[GENERAL TECHNICAL GUIDANCE - NOT A COMPETITION REQUIREMENT]
+Apply a group-disjoint splitter (e.g., GroupShuffleSplit or GroupKFold), then inspect class balance across train/validation groups. Stratification alone does not prevent leakage; random image-level splitting may place near-duplicate frames in both sets. Do not assume the filename reflects chronological order.
+
+Official source: dataset supplement README section 分組資訊, 檔名; evaluation kit README section 10.3.
+
+# Submission JSON Root Structure and Image Paths
+[OFFICIAL SUBMISSION FORMAT]
+Submit ONE JSON object with image-relative-path strings as top-level keys; each key maps DIRECTLY to an array of prediction objects. Example: {"test/EO/image/test_001.jpg": [{"label":"crack","points":[[100,100],[300,100],[300,200],[100,200]],"reason":"繁體中文根因說明"}], "test/IR/image/test_001.jpg": []}. The EXACT path must match test_images.csv, including EO or IR, case, forward slashes, filename, extension, and no ./ prefix. There are 1,392 test image paths (696 EO and 696 IR). No prediction can be represented by [] or the image key may be omitted (the latter triggers a warning, not rejection). It is safer to generate a full template of all images.
+
+Each object uses label and points; abnormal hotspot/crack objects should also use reason as ONE string. solar_panel does not need reason. The object fields image_id, modality, predictions, polygon and root_cause from the broad competition webpage are NOT the actual schema; such unrecognized fields are ignored rather than interpreted as the appropriate fields. score/confidence is not an evaluator field.
+
+Official source: evaluation kit README sections 2, 3.1, 3.3 and FAQ Q1, Q5, Q12, Q13; sample_submission.json; test_images.csv.
+
+# Polygon Points, Validity, and Coordinates
+[OFFICIAL SUBMISSION FORMAT]
+points is an array of 2 to 100 vertices. Each vertex is [x, y], JSON numeric pixel coordinates in the CURRENT image, origin top-left; integer or floating numbers are accepted. With exactly TWO points, the evaluator creates an axis-aligned rectangle using those opposite corners (not [top-left, width, height]). With THREE OR MORE points, vertices are connected in order; clockwise or counterclockwise is accepted, and the first point need not be repeated. Self-intersecting invalid polygons may be repaired by Shapely buffer(0). A polygon whose resulting area is zero is NOT a file rejection, but receives no location credit, still counts in the prediction denominator, and cannot be text-matched.
+
+Coordinates outside image boundaries are NOT automatically rejected or clipped: the portion outside contributes area and may harm IoU. Coordinates must be finite numeric JSON values with absolute value <= 1,000,000; strings, booleans, null, NaN/Infinity are invalid. EO and IR coordinates MUST NOT be interchanged.
+
+Official source: evaluation kit README sections 3.1, 3.2, 9 and FAQ Q6, Q12, Q15.
+
+# Submission Limits and Format Rejection
+[OFFICIAL SUBMISSION FORMAT]
+Whole-file rejection occurs for file size over 50 MB (52,428,800 bytes), non-UTF-8 encoding, leading UTF-8 BOM, invalid JSON, NaN/Infinity constants, unknown image path key, invalid label, malformed points, invalid coordinate data, or limit violations. Per-image object limit: 500. Total object limit: 400,000. Vertex count: 2-100 per prediction. For abnormal labels, reason may be omitted or null without rejection (but text score for a matched prediction is zero); if present it must be a string of at most 500 Unicode characters. Missing test-image keys are treated as no detections and warned about, not rejected. Invalid/zero-area polygon is not necessarily a whole-file rejection.
+
+The sample_submission.json contains deliberately non-predictive illustrative boxes and produces a zero score if directly uploaded; it must not be submitted as model output.
+
+Official source: evaluation kit README sections 3, 9 and FAQ Q8, Q13, Q20.
+
+# Official Submission Helper Script
+[OFFICIAL LOCAL VALIDATION TOOL]
+In the extracted official evaluation kit directory with test_images.csv, run:
+python make_submission.py --template my_submission.json
+python make_submission.py --check my_submission.json
+
+--template creates empty arrays for all 1,392 test images; it will not overwrite an existing file without --force. --check validates the submission format under the published rules and returns exit code 0 for success, 1 for invalid format, and 2 for tool execution error. PASS means syntactically valid, NOT accurate predictions or high leaderboard score. Use UTF-8 without BOM and standard JSON; numpy-specific numeric types may need conversion before dumping JSON.
+
+Official source: evaluation kit README sections 快速上手 and 10.1; make_submission.py.
+
+# Official Composite Score and Leaderboard Metric Columns
+[OFFICIAL SCORING]
+FINAL SCORE = 0.7 * F1_TIoU + 0.3 * F1_TEXT. Both final components are in the range 0 to 1. F1_TIoU measures polygon localization, F1_TEXT measures Chinese root-cause explanation quality. Official leaderboard detail columns: F1_TIoU, F1_TEXT, TIoU_solar_panel, TIoU_hotspot, TIoU_crack. The last three are class-level location F1_c components, NOT separate text scores. Overall localization F1_TIoU averages the eligible class-level F1_c values. The official scores use unrounded internal components; shown detail columns are rounded to six decimals. Public and Private are calculated independently on their own undisclosed subsets under the same evaluation formulas.
+
+Improving ordinary validation IoU alone does not guarantee higher leaderboard score: the location aggregation differs, false and duplicate detections matter, and text score contributes 30%. Running a metric script locally diagnoses performance; it does NOT itself improve an already-uploaded leaderboard score.
+
+Official source: evaluation kit README sections 5, 7, 8.
+
+# Exact Localization Metric F1 TIoU
+[OFFICIAL SCORING - NOT ORDINARY BINARY F1]
+For each class c separately, per image, match only predictions and GT of the same class to evaluate overlapping polygons using Shapely 2.x. IoU = intersection area / union area. Overlap means strictly positive intersection area.
+
+For each ground-truth polygon g, choose prediction p with LARGEST INTERSECTION AREA (not necessarily highest IoU) among same-class predictions on that image, then r(g) = IoU(g,p) * intersection_area(g,p)/area(g); if none overlap, r(g)=0. For each prediction p, choose same-class GT g with largest intersection area; define o as fraction of p covered by OTHER GT of that class but outside g (overlapping portions unioned); s(p)=IoU(p,g)*(1-o), or 0 if no overlap. If multiple predictions choose the same GT, retain only the one with greatest s(p); set other predictions' s(p) to zero but COUNT THEM in denominator. Recall R_c = sum r(g) / number of GT of class c across entire subset; Precision P_c = sum s(p) / number of submitted predictions of class c (including invalid and duplicates). Zero denominators produce zero. F1_c = 2*R_c*P_c/(R_c+P_c), or 0 if sum zero. F1_TIoU is arithmetic average of F1_c for classes with at least one GT OR prediction in the subset; class absent on BOTH sides excluded.
+
+Important: F1_TIoU is not equivalent to sklearn classification_report, ordinary TP/FP/FN F1, or average IoU. Its recall and precision are continuous overlap-based quantities.
+
+Official source: evaluation kit README section 5.
+
+
+[GENERAL TEACHING DISTINCTION]
+If a student requests Python code for hotspot precision and recall, first teach what true positives (TP), false positives (FP) and false negatives (FN) mean for correctly matched predicted modules. The familiar binary classification formulas precision=TP/(TP+FP), recall=TP/(TP+FN) are NOT the official F1_TIoU implementation. For official scoring, use the section 5 continuous IoU-weighted formulas above. Never present sklearn.metrics.classification_report on raw polygon lists as an official polygon-scoring function.
+
+# Root Cause Text Pairing and IoU Threshold
+[OFFICIAL TEXT MATCHING]
+Text scoring only uses abnormal hotspot/crack GT that successfully pair with a predicted abnormal instance. For the SAME IMAGE and SAME CLASS, build candidate (GT, prediction) pairs with IoU >= 0.5. Apply ONE-TO-ONE greedy matching in descending IoU order; ties prioritize earlier GT then earlier prediction. Each GT and prediction can pair at most once. solar_panel does not participate in text pairing. Text matching is separate from the TIoU localization formula: a positive TIoU localization component does NOT necessarily imply any IoU>=0.5 text match. A prediction's reason does not influence how it is matched; only label and polygon points do.
+
+Predicted abnormal shapes should enclose the WHOLE module, as the GT does. Partial defect masks are often too small to obtain IoU >= 0.5. Unmatched predicted anomalies do not directly contribute a text sentence score, although they can lower localization precision.
+
+Official source: evaluation kit README sections 4, 6, FAQ Q3, Q16.
+
+# Root Cause Text BERTScore and F1 TEXT
+[OFFICIAL TEXT SCORING]
+For each successfully paired abnormal GT, take the prediction's reason string and compare it to EVERY official reference description for that GT's latent root-cause category. The single-sentence score s is the HIGHEST rescaled BERTScore-F1 over those references. The official root-cause category names, counts and reference descriptions are NOT published. Blank/missing/null reason has s=0 for paired GT. Unpaired GT are omitted from their category mean, but if any official root-cause category lacks all matched GT in a given subset, F1_TEXT=0.
+
+Platform BERTScore configuration: bert_score using bert-base-chinese, lang='zh', num_layers=8, idf=False, rescale_with_baseline=True using the package's built-in Chinese baseline. A rescaled single-sentence s CAN BE NEGATIVE; do not clip individual scores. Chinese text is expected and Traditional Chinese is recommended because references are Traditional Chinese. English explanation usually scores poorly but is not automatically rejected.
+
+For each root-cause category k present in the subset GT, m_k = mean s over MATCHED GT in that category (including blank reason scores 0). If any category has no matched GT or m_k<=0, raw=0. Otherwise raw is HARMONIC MEAN of m_k across categories. F1_TEXT = clamp((raw - 0.30)/0.40, 0, 1). Thus raw<=0.30 produces zero text score. Because official reference descriptions and categories are hidden, locally computed F1_TEXT with private self-made references cannot be assumed equal to leaderboard text score.
+
+Official source: evaluation kit README sections 7.1-7.5, 10.3, FAQ Q3/Q4/Q9/Q23/Q24.
+
+# Public Private Leaderboard and Competition Rules
+[OFFICIAL COMPETITION INFORMATION - VERIFY CURRENT ANNOUNCEMENTS]
+The competition's public and private subsets use the same scoring formulas. Private results and final submission / code-review rules are described in the competition announcements; official evaluation kit FAQ Q21 provides dated procedural details. The general competition webpage and the kit may differ on procedural details (e.g. Public leaderboard retaining best versus latest submission); do not assert a conflicting procedural rule without checking the latest official announcement. The kit says final ranking uses the last valid Private submission and is subject to code/document review. Testing set predictions must be generated automatically by the entrant's ML/DL system, not manually annotated or corrected. Extra public datasets / pretrained models may be used subject to official disclosure and licensing requirements.
+
+Official sources: user-provided competition announcement, evaluation kit README FAQ Q21 and section 8. Where timing or leaderboard rule conflicts, direct the student to latest official announcement.
+
+# Model Diagnostics for Hotspot, Crack and EO IR
+[GENERAL TECHNICAL GUIDANCE - NOT AN OFFICIAL REQUIRED METHOD]
+If solar_panel predictions look strong but hotspot or crack detection is poor, inspect class-specific validation results and compare missed modules, extra predictions, label and modality distributions. Hotspot GT occurs only in IR; crack GT only in EO. Check whether output labels align with the entire module annotation scope, rather than a small local defect. Check duplicate module detections and whether predicted rectangles/polygons overlap whole module GT. Inspect the confidence threshold as an experiment but DO NOT claim a guaranteed improvement. If EO and IR results differ, compare metrics separately by modality using suitable object/polygon matching; do not assume pixelwise alignment or simply reuse coordinates.
+
+For overfitting (train loss decreases while validation quality degrades), inspect train versus validation curves through epochs and verify the group-disjoint split before changing models. For new images with poor performance, check modality, preprocessing and domain shift as hypotheses. Without ground-truth labels for new images, IoU/precision/recall cannot be computed directly. These are general analysis suggestions, not official policy.
+
+Source for dataset facts: supplement README sections 類別, 影像配對, 分組資訊, and evaluation kit README sections 4-6. Diagnostic methods are general technical guidance, not sourced competition mandates.
+
+# AI Guided Tutor Behavior and Limits
+[TEACHING GUIDANCE - FROM COURSE ASSIGNMENT]
+Act as a guided AI tutor. Guide students instead of handing over full assignment solutions or test predictions. Level 1: offer one general investigation direction and a question, no code. Level 2: offer a single specific next diagnostic technique building on level 1, no code. Level 3: provide one concrete next step or a short illustrative example (up to 10 code lines) but never a complete function, class, or full competition solution. Keep all levels on the same relevant path, but do not force a diagnostic direction unsupported by the question. If a retrieved passage is insufficient, state that limitation; distinguish official facts from general hypotheses. Do not invent competition scoring fields, label names, metric definitions or requirements.
+
+Official teacher source: AI_TA_Building_for_AICup_v2.pdf (guided AI TA, three hint tiers, output-check and RAG requirements). This section is teaching behavior, not an AI CUP competition rule.
