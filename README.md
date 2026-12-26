@@ -1,99 +1,68 @@
-# Machine Learning AI Tutor — Ollama + TF-IDF RAG
+# AI CUP Tutor — Hybrid V3
 
-This is a minimum viable product (MVP) for Labs 0–5 in the **Implementation AI Tutor** slides. **The included course notes are examples, not official assignment requirements.**
+A local AI teaching assistant for the AI CUP 2026 Solar Panel Defect Detection competition.
 
-## Included Files
-- `app.py`: Streamlit interface, Ollama API integration, system prompt, TF-IDF RAG, Top-k, and temperature controls.
-- `course_notes.txt`: Sample Titanic DNN course materials that students or instructors can edit.
-- `requirements.txt`: Required Python packages.
-- `README.md`: Setup, usage, and troubleshooting instructions.
+Built with **Streamlit, Ollama, Qwen2.5-3B, and TF-IDF RAG**.
 
-## Lab 0: Preparation
-Install Python 3.10 or later. Keep all four files in the same folder. Make sure you can open a terminal and have enough free disk space and memory.
+## Features
 
-## Lab 1: Install Ollama and Download a Model
-Install Ollama from https://ollama.com/download and make sure its service is running. In a terminal, run:
+- **RAG Knowledge Base:** Retrieves AI CUP competition information using TF-IDF and cosine similarity.
+- **Three-Level Hints:** Provides progressively more specific guidance without directly giving complete solutions.
+- **Hybrid Hint Planner:** Pre-generates three connected hint levels for each student question, allowing faster transitions when clicking More Hints.
+- **Output Check:** Detects excessive code and function/class definitions, with retry and fallback mechanisms.
+- **Conversation Logging:** Saves questions, responses, hint levels, AI CUP stages, retrieved passages, and response times in JSONL format.
+- **Streamlit Interface:** Supports RAG settings, hint navigation, and retrieval result inspection.
 
-```bash
-ollama pull qwen2.5:0.5b
-ollama list
-ollama run qwen2.5:0.5b
-```
+## Requirements
 
-Exit the interactive model session before proceeding; leave the Ollama service running.
+- Python 3.10 or later
+- Ollama
+- Qwen2.5 3B
 
-## Lab 2: Set Up Python
-From the folder containing `app.py`, create a virtual environment:
+## Installation
+
+**1. Install Python dependencies**
 
 ```bash
-python -m venv .venv
+pip install -r requirements.txt
 ```
 
-Activate it on Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Or on macOS / Linux:
+**2. Download the Ollama model**
 
 ```bash
-source .venv/bin/activate
+ollama pull qwen2.5:3b
 ```
 
-Install dependencies:
+**3. Run the application**
+
+Make sure Ollama is running, then execute:
 
 ```bash
-python -m pip install -r requirements.txt
+streamlit run app_hybrid_prompt_v3.py
 ```
 
-## Lab 3: Test the AI Tutor Without RAG
+## Project Files
 
-```bash
-python -m streamlit run app.py
-```
+| File | Description |
+|---|---|
+| `app_hybrid_prompt_v3.py` | Main Streamlit AI Tutor application |
+| `aicup_notes.txt` | AI CUP RAG knowledge base |
+| `test_hint_planner.py` | Hint Planner testing |
+| `test_rag_retrieval.py` | RAG retrieval testing |
+| `requirements.txt` | Python dependencies |
 
-Open http://localhost:8501. Select `qwen2.5:0.5b`, switch **RAG OFF**, and ask:
+## How It Works
 
-> Why is Titanic survival prediction a binary classification task?
+1. The student enters an AI CUP-related question and selects an AI CUP Stage.
+2. TF-IDF RAG retrieves relevant knowledge passages.
+3. The Hybrid Hint Planner generates three progressively detailed hints.
+4. Output Check validates the generated responses.
+5. The system displays Level 1 first. The student can click **More Hints** to view Levels 2 and 3.
+6. Conversation information is automatically recorded.
 
-Confirm that the model returns a response.
+## Current Limitations
 
-## Lab 4: Load and Edit Course Materials, Then Enable RAG
-1. Make sure `course_notes.txt` is in the same folder as `app.py`. **No upload button is required:** the application reads the file directly from disk.
-2. Open `course_notes.txt` in a text editor. The file contains sections on splitting data, missing Age values, sigmoid/BCE, and overfitting.
-3. Add a new paragraph, separated from the others by a blank line. For example:
-
-   ```text
-   For this Titanic DNN classroom exercise, split the data before imputing missing Age values. Compute the Age median from the training set only and apply that same median to the test set.
-   ```
-
-4. Save the file. In Streamlit, enable **RAG ON** and set **Retriever Top-k = 2**. Ask:
-
-   > Should missing Age values in Titanic be imputed before splitting the data?
-
-5. Expand **Retrieved Course Passages** and check whether the added paragraph was retrieved. Compare the response with **RAG OFF**. If the edited text is not reflected, rerun the question or restart Streamlit.
-
-**How retrieval works:** the app reads `course_notes.txt`, splits it at blank lines, computes character 2–4-gram TF-IDF vectors, ranks passages by cosine similarity, and supplies the top matching passages to Ollama. For teaching simplicity, it rebuilds the small TF-IDF matrix for each RAG query; it does not persist a prebuilt index.
-
-## Lab 5: Functional Verification
-1. Confirm that both RAG OFF and RAG ON return responses.
-2. With RAG ON, confirm that retrieved passages and similarity scores are displayed.
-3. Stop Ollama temporarily and verify that the application shows a connection error; restart it afterward.
-4. Change the model, system prompt, temperature, and Top-k; confirm that the selected settings take effect. Download additional models before selecting them.
-5. Ask a question not covered by the course notes. Record whether the answer makes unsupported claims.
-
-## Experiments A–F
-- **A — API vs. local baseline:** GPT/Gemini APIs are **not integrated** into this starter application. Use a separate API client or instructor-provided reference responses, keeping the questions and prompts comparable.
-- **B — System prompt tuning:** Edit **System Prompt** in the sidebar.
-- **C — RAG OFF vs. ON:** Toggle RAG while keeping other settings constant.
-- **D — Temperature tuning:** Compare 0.1 and 0.7, with at least three runs per setting.
-- **E — Retriever Top-k tuning:** Compare 2 and 5. The sample course notes have only a few passages; add at least five distinguishable passages for a meaningful comparison. The retriever excludes passages with zero similarity, so fewer than k passages may be returned.
-- **F — Model size comparison:** Download `qwen2.5:1.5b` and `qwen2.5:3b` with `ollama pull` before selecting them. The 3B model is optional on limited hardware.
-
-## Known Limitations
-- This is a classroom demo, not a production service. It does not include authentication, conversation memory, per-user isolation, persistent experiment logs, or an agent.
-- Chunking uses blank lines rather than token-based chunk sizes or overlapping windows.
-- TF-IDF captures lexical similarity; it does not guarantee semantic relevance or factual correctness.
-- Ollama may produce inaccurate answers. Always verify responses against course materials and actual code execution.
-- API-model comparisons and 0–2-point human scoring must be recorded separately.
+- RAG uses TF-IDF rather than embedding-based semantic retrieval.
+- Hint levels are advanced manually using the More Hints button.
+- Output Check is primarily rule-based and does not fully evaluate answer semantics.
+- Model responses may vary in accuracy and relevance.
